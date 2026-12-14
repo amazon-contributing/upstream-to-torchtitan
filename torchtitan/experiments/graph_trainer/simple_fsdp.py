@@ -290,6 +290,35 @@ class ReplicateComputation(Module):
 
         return output
 
+    def reduce_unsharded_grad(self, grad: torch.Tensor, x: DTensor) -> DTensor:
+        """Reduce a gradient of ``replicate_compute(x)`` back to ``x``'s sharding.
+
+        Performs the same reduction as the backward of ``replicate_compute``
+        (FSDP reduce-scatter, DDP all-reduce, or HSDP both, in
+        ``reduce_dtype``), for a caller that accumulated the unsharded
+        gradient itself, for example across the chunks of a chunked loss.
+        Only parameters that live on the data-parallel mesh alone are
+        supported.
+
+        Args:
+            grad: local gradient with the shape of ``replicate_compute(x)``.
+            x: the sharded parameter ``grad`` belongs to.
+
+        Returns:
+            The reduced gradient, a DTensor with ``x``'s mesh and placements.
+        """
+        assert x._spec.mesh.ndim == self.device_mesh.ndim and not self.full_dtensor
+        if self.reduce_dtype is not None:
+            grad = grad.to(self.reduce_dtype)
+        partial_grad = DTensor.from_local(
+            grad,
+            self.device_mesh,
+            self.grad_placements,
+            shape=x.shape,
+            stride=x.stride(),
+        )
+        return partial_grad.redistribute(self.device_mesh, x.placements)
+
     def forward(self, x: DTensor) -> torch.Tensor:
         global _active_parametrization
         # This should never be set to true during forward, only outside for model
