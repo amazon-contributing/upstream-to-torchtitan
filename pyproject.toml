@@ -13,7 +13,7 @@ dependencies = [
 
     # Hugging Face integrations
     "datasets>=3.6.0",
-    "tokenizers>=0.15.0",
+    "tokenizers>=0.15.0,<1",
     "safetensors",
 
     # Miscellaneous
